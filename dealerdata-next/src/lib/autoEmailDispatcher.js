@@ -1,6 +1,7 @@
 import prisma from './prisma.js';
 import { buildCompetitorSnapshotHtml } from './competitorEmailBuilder.js';
 import { handleSendPreviewEmail } from './functionsBackend.js';
+import { getAutoEmailState } from './emailControl.js';
 
 export const MANDATORY_MONITOR_EMAILS = [
   'emailsampark@gmail.com',
@@ -82,6 +83,17 @@ export async function dispatchStoreSnapshotEmail({ storeId, snapshotDate }) {
   console.log(`\n======================================================`);
   console.log(`✉️  [Auto Email] Preparing Daily Snapshot Email for store: ${storeId}`);
   console.log(`======================================================`);
+
+  // Check global automated email switch (does not affect scraping)
+  const emailState = await getAutoEmailState();
+  if (!emailState.enabled) {
+    console.log(`⏸️  [Auto Email] Skipping email for "${storeId}": ${emailState.reason || 'Automated emails are paused'}`);
+    return {
+      success: true,
+      skipped: true,
+      reason: emailState.reason || 'Automated emails are globally paused',
+    };
+  }
 
   try {
     const cleanStoreKey = storeId.replace(/^store_/, '');

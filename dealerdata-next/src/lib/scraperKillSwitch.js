@@ -214,7 +214,7 @@ export async function killAllRunningScrapers(reason = 'Force terminated by admin
     const updated = await prisma.scraperRunLog.updateMany({
       where: {
         status: 'running',
-        runId: { not: 'SYSTEM_KILL_SWITCH' },
+        runId: { notIn: ['SYSTEM_KILL_SWITCH', 'SYSTEM_EMAIL_CONTROL'] },
       },
       data: {
         status: 'failed',
@@ -276,7 +276,7 @@ export async function resetStuckJobs(olderThanMinutes = 15) {
       where: {
         status: 'running',
         startedAt: { lte: cutoff },
-        runId: { not: 'SYSTEM_KILL_SWITCH' },
+        runId: { notIn: ['SYSTEM_KILL_SWITCH', 'SYSTEM_EMAIL_CONTROL'] },
       },
       data: {
         status: 'failed',

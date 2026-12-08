@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/AuthContext';
 import {
@@ -48,11 +48,99 @@ export default function SettingsPage() {
   const [timezone, setTimezone] = useState('America/Los_Angeles');
   const [principalEmail, setPrincipalEmail] = useState('reports@aaronautogroup.com');
 
-  // Notifications state
-  const [notifDailySummary, setNotifDailySummary] = useState(true);
-  const [notifNightlyAppts, setNotifNightlyAppts] = useState(true);
-  const [notifUnassignedLeads, setNotifUnassignedLeads] = useState(true);
-  const [notifCompetitorAlerts, setNotifCompetitorAlerts] = useState(false);
+  // Notifications state (hydrated from user DB record)
+  const [notifDailySummary, setNotifDailySummary] = useState(user?.daily_summary_enabled ?? true);
+  const [notifNightlyAppts, setNotifNightlyAppts] = useState(user?.appointments_enabled ?? true);
+  const [notifCompetitorAlerts, setNotifCompetitorAlerts] = useState(user?.competitor_report_enabled ?? false);
+  const [savingNotif, setSavingNotif] = useState(false);
+
+  // Global Automated Email Control (Admin only)
+  const [globalEmailsEnabled, setGlobalEmailsEnabled] = useState(true);
+  const [globalEmailMeta, setGlobalEmailMeta] = useState({ updatedBy: null, updatedAt: null, reason: null });
+  const [savingGlobalEmail, setSavingGlobalEmail] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      setFullName(user.full_name || '');
+      setEmail(user.email || '');
+      setNotifDailySummary(user.daily_summary_enabled ?? true);
+      setNotifNightlyAppts(user.appointments_enabled ?? true);
+      setNotifCompetitorAlerts(user.competitor_report_enabled ?? false);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (user?.role === 'admin') {
+      fetch('/api/email/control')
+        .then((r) => r.json())
+        .then((data) => {
+          if (data?.success && typeof data.enabled === 'boolean') {
+            setGlobalEmailsEnabled(data.enabled);
+            setGlobalEmailMeta({
+              updatedBy: data.updatedBy || null,
+              updatedAt: data.updatedAt || null,
+              reason: data.reason || null,
+            });
+          }
+        })
+        .catch(() => {});
+    }
+  }, [user?.role]);
+
+  const handleToggleUserNotification = async (field, checked, setter, label) => {
+    if (!user?.id) return;
+    const prev = !checked;
+    setter(checked);
+    setSavingNotif(true);
+    try {
+      const res = await fetch(`/api/entities/User/${user.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ [field]: checked }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to save preference');
+      }
+      toast.success(`${label} ${checked ? 'enabled' : 'disabled'} and saved to database`);
+    } catch (err) {
+      setter(prev);
+      toast.error(err.message || `Failed to update ${label}`);
+    } finally {
+      setSavingNotif(false);
+    }
+  };
+
+  const handleToggleGlobalEmails = async (enabled) => {
+    const prev = !enabled;
+    setGlobalEmailsEnabled(enabled);
+    setSavingGlobalEmail(true);
+    try {
+      const res = await fetch('/api/email/control', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          enabled,
+          reason: enabled ? '' : 'Automated emails paused from Settings by admin',
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Failed to update global email setting');
+      }
+      setGlobalEmailMeta({
+        updatedBy: data.updatedBy || null,
+        updatedAt: data.updatedAt || null,
+        reason: data.reason || null,
+      });
+      toast.success(data.message || (enabled ? 'Automated emails resumed' : 'Automated emails paused'));
+    } catch (err) {
+      setGlobalEmailsEnabled(prev);
+      toast.error(err.message || 'Failed to update global email setting');
+    } finally {
+      setSavingGlobalEmail(false);
+    }
+  };
 
   // Password state
   const [currentPassword, setCurrentPassword] = useState('');
@@ -310,6 +398,41 @@ export default function SettingsPage() {
             <p className="text-xs text-slate-500">Configure recurring performance digests sent directly to management teams.</p>
           </div>
 
+          {user?.role === 'admin' && (
+            <div
+              className={`rounded-xl border p-4 flex items-center justify-between gap-4 ${
+                globalEmailsEnabled
+                  ? 'bg-emerald-50/60 border-emerald-200'
+                  : 'bg-amber-50 border-amber-300'
+              }`}
+            >
+              <div>
+                <div className="flex items-center gap-2">
+                  <p className="text-sm font-bold text-slate-900">Global Automated Email Reports (Admin Master Switch)</p>
+                  <span
+                    className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                      globalEmailsEnabled
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-amber-600 text-white'
+                    }`}
+                  >
+                    {globalEmailsEnabled ? 'ACTIVE' : 'PAUSED'}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 mt-1">
+                  {globalEmailsEnabled
+                    ? 'Automated emails are currently active. Turn this OFF to stop all outgoing automated emails while keeping inventory scraping running regularly.'
+                    : `All automated emails are PAUSED${globalEmailMeta.updatedBy ? ` (by ${globalEmailMeta.updatedBy})` : ''}. Inventory scraping continues normally without sending emails.`}
+                </p>
+              </div>
+              <Switch
+                checked={globalEmailsEnabled}
+                disabled={savingGlobalEmail}
+                onCheckedChange={handleToggleGlobalEmails}
+              />
+            </div>
+          )}
+
           <div className="divide-y divide-slate-100">
             <div className="py-4 flex items-center justify-between gap-4">
               <div>
@@ -320,10 +443,10 @@ export default function SettingsPage() {
               </div>
               <Switch
                 checked={notifDailySummary}
-                onCheckedChange={(checked) => {
-                  setNotifDailySummary(checked);
-                  toast.success(checked ? 'Daily Summary enabled' : 'Daily Summary disabled');
-                }}
+                disabled={savingNotif}
+                onCheckedChange={(checked) =>
+                  handleToggleUserNotification('daily_summary_enabled', checked, setNotifDailySummary, 'Daily Summary')
+                }
               />
             </div>
 
@@ -336,10 +459,26 @@ export default function SettingsPage() {
               </div>
               <Switch
                 checked={notifNightlyAppts}
-                onCheckedChange={(checked) => {
-                  setNotifNightlyAppts(checked);
-                  toast.success(checked ? 'Appointments Digest enabled' : 'Appointments Digest disabled');
-                }}
+                disabled={savingNotif}
+                onCheckedChange={(checked) =>
+                  handleToggleUserNotification('appointments_enabled', checked, setNotifNightlyAppts, 'Appointments Digest')
+                }
+              />
+            </div>
+
+            <div className="py-4 flex items-center justify-between gap-4">
+              <div>
+                <p className="text-sm font-bold text-slate-800">Competitor Snapshot & Price Drop Report</p>
+                <p className="text-xs text-slate-500">
+                  Daily scraped competitor inventory snapshots, sold vehicle alerts, and pricing changes.
+                </p>
+              </div>
+              <Switch
+                checked={notifCompetitorAlerts}
+                disabled={savingNotif}
+                onCheckedChange={(checked) =>
+                  handleToggleUserNotification('competitor_report_enabled', checked, setNotifCompetitorAlerts, 'Competitor Report')
+                }
               />
             </div>
           </div>

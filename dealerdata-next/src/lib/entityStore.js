@@ -620,42 +620,43 @@ export async function updateEntity(entity, id, data) {
           },
         });
       } else if (entity === 'PendingUser') {
-        await prisma.pendingUser.update({
-          where: { id },
-          data: {
-            email: updatedItem.email,
-            fullName: updatedItem.full_name,
-            role: updatedItem.role,
-            dealerGroupIds: updatedItem.dealer_group_ids,
-            storeIds: updatedItem.store_ids,
-            invited: Boolean(updatedItem.invited),
-            dailySummaryEnabled: updatedItem.daily_summary_enabled !== false,
-            appointmentsEnabled: updatedItem.appointments_enabled !== false,
-            competitorReportEnabled: Boolean(updatedItem.competitor_report_enabled),
-          },
-        });
-      } else if (entity === 'User') {
-        const updateData = {
-          fullName: updatedItem.full_name,
-          company: updatedItem.company,
-          plan: updatedItem.plan,
-          role: updatedItem.role,
-          dealerGroupIds: updatedItem.dealer_group_ids,
-          storeIds: updatedItem.store_ids,
-          dailySummaryEnabled: updatedItem.daily_summary_enabled !== false,
-          appointmentsEnabled: updatedItem.appointments_enabled !== false,
-          competitorReportEnabled: Boolean(updatedItem.competitor_report_enabled),
-          customPermissions: updatedItem.custom_permissions,
-        };
-        if (updatedItem.password && updatedItem.password.trim()) {
-          const { hashPassword } = await import('./auth.js');
-          const rawPwd = updatedItem.password.trim();
-          updateData.password = rawPwd.includes(':') ? rawPwd : hashPassword(rawPwd);
-        }
-        await prisma.user.update({
+        const updateData = {};
+        if (data.email !== undefined) updateData.email = data.email;
+        if (data.full_name !== undefined) updateData.fullName = data.full_name;
+        if (data.role !== undefined) updateData.role = data.role;
+        if (data.dealer_group_ids !== undefined) updateData.dealerGroupIds = data.dealer_group_ids;
+        if (data.store_ids !== undefined) updateData.storeIds = data.store_ids;
+        if (data.invited !== undefined) updateData.invited = Boolean(data.invited);
+        if (data.daily_summary_enabled !== undefined) updateData.dailySummaryEnabled = Boolean(data.daily_summary_enabled);
+        if (data.appointments_enabled !== undefined) updateData.appointmentsEnabled = Boolean(data.appointments_enabled);
+        if (data.competitor_report_enabled !== undefined) updateData.competitorReportEnabled = Boolean(data.competitor_report_enabled);
+        const saved = await prisma.pendingUser.update({
           where: { id },
           data: updateData,
         });
+        return formatPrismaRow('PendingUser', saved);
+      } else if (entity === 'User') {
+        const updateData = {};
+        if (data.full_name !== undefined) updateData.fullName = data.full_name;
+        if (data.company !== undefined) updateData.company = data.company;
+        if (data.plan !== undefined) updateData.plan = data.plan;
+        if (data.role !== undefined) updateData.role = data.role;
+        if (data.dealer_group_ids !== undefined) updateData.dealerGroupIds = data.dealer_group_ids;
+        if (data.store_ids !== undefined) updateData.storeIds = data.store_ids;
+        if (data.daily_summary_enabled !== undefined) updateData.dailySummaryEnabled = Boolean(data.daily_summary_enabled);
+        if (data.appointments_enabled !== undefined) updateData.appointmentsEnabled = Boolean(data.appointments_enabled);
+        if (data.competitor_report_enabled !== undefined) updateData.competitorReportEnabled = Boolean(data.competitor_report_enabled);
+        if (data.custom_permissions !== undefined) updateData.customPermissions = data.custom_permissions;
+        if (data.password && data.password.trim()) {
+          const { hashPassword } = await import('./auth.js');
+          const rawPwd = data.password.trim();
+          updateData.password = rawPwd.includes(':') ? rawPwd : hashPassword(rawPwd);
+        }
+        const saved = await prisma.user.update({
+          where: { id },
+          data: updateData,
+        });
+        return formatPrismaRow('User', saved);
       } else if (entity === 'Store') {
         await prisma.store.update({
           where: { id },

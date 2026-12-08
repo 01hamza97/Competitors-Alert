@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { buildCompetitorSnapshotHtml } from '@/lib/competitorEmailBuilder';
 import { handleSendPreviewEmail } from '@/lib/functionsBackend';
+import { getAutoEmailState } from '@/lib/emailControl';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,15 +24,27 @@ async function handleCronDispatch(request) {
       return NextResponse.json({ error: 'Unauthorized cron request' }, { status: 401 });
     }
 
+    const emailState = await getAutoEmailState();
+    if (!emailState.enabled) {
+      return NextResponse.json({
+        success: true,
+        skipped: true,
+        reason: emailState.reason || 'Automated emails are globally paused',
+        timestamp: new Date().toISOString(),
+      });
+    }
+
     const stores = await prisma.store.findMany({
       include: { competitors: true },
       orderBy: { name: 'asc' },
     });
 
     const users = await prisma.user.findMany({
+      where: { competitorReportEnabled: true },
       select: { email: true, storeIds: true },
     });
     const pendingUsers = await prisma.pendingUser.findMany({
+      where: { competitorReportEnabled: true },
       select: { email: true, storeIds: true },
     });
 
@@ -102,3 +115,4 @@ async function handleCronDispatch(request) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }
+

@@ -37,7 +37,7 @@ export async function GET(request) {
     const runningRows = await prisma.scraperRunLog.findMany({
       where: {
         status: 'running',
-        runId: { not: 'SYSTEM_KILL_SWITCH' },
+        runId: { notIn: ['SYSTEM_KILL_SWITCH', 'SYSTEM_EMAIL_CONTROL'] },
       },
       orderBy: { createdAt: 'desc' },
       take: 50,

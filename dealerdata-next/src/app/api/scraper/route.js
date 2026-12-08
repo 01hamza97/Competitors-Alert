@@ -11,6 +11,9 @@ async function getLogs() {
   if (prisma.scraperRunLog?.findMany) {
     try {
       return await prisma.scraperRunLog.findMany({
+        where: {
+          runId: { notIn: ['SYSTEM_KILL_SWITCH', 'SYSTEM_EMAIL_CONTROL'] },
+        },
         orderBy: { createdAt: 'desc' },
         take: 30,
       });
@@ -20,7 +23,7 @@ async function getLogs() {
   }
 
   const rows = await prisma.$queryRawUnsafe(
-    `SELECT * FROM scraper_run_logs ORDER BY created_at DESC LIMIT 30`
+    `SELECT * FROM scraper_run_logs WHERE run_id NOT IN ('SYSTEM_KILL_SWITCH', 'SYSTEM_EMAIL_CONTROL') ORDER BY created_at DESC LIMIT 30`
   );
 
   return (rows || []).map((r) => ({
@@ -309,35 +312,7 @@ export async function POST(request) {
               console.error('[API /api/scraper] Auto email trigger error:', emailErr.message);
             }
           })();
-        } else {
-          (async () => {
-            if (typeof storeJob?.waitForCompletion === 'function') {
-              try {
-                await storeJob.waitForCompletion();
-              } catch (e) {}
-            }
-            try {
-              const { dispatchStoreSnapshotEmail } = await import('@/lib/autoEmailDispatcher');
-              await dispatchStoreSnapshotEmail({ storeId });
-            } catch (emailErr) {
-              console.error('[API /api/scraper] Auto email trigger error:', emailErr.message);
-            }
-          })();
         }
-      } else {
-        (async () => {
-          if (typeof storeJob?.waitForCompletion === 'function') {
-            try {
-              await storeJob.waitForCompletion();
-            } catch (e) {}
-          }
-          try {
-            const { dispatchStoreSnapshotEmail } = await import('@/lib/autoEmailDispatcher');
-            await dispatchStoreSnapshotEmail({ storeId });
-          } catch (emailErr) {
-            console.error('[API /api/scraper] Auto email trigger error:', emailErr.message);
-          }
-        })();
       }
     }
 

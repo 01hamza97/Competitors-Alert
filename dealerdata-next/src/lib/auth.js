@@ -127,6 +127,9 @@ export async function findUserByEmail(email) {
           plan: u.plan,
           dealer_group_ids: u.dealerGroupIds,
           store_ids: u.storeIds,
+          daily_summary_enabled: u.dailySummaryEnabled ?? true,
+          appointments_enabled: u.appointmentsEnabled ?? true,
+          competitor_report_enabled: u.competitorReportEnabled ?? false,
           permissions,
           created_at: u.createdAt,
         };
@@ -239,6 +242,9 @@ export async function getSessionUser(token) {
           plan: safeUser.plan,
           dealer_group_ids: safeUser.dealerGroupIds,
           store_ids: safeUser.storeIds,
+          daily_summary_enabled: safeUser.dailySummaryEnabled ?? true,
+          appointments_enabled: safeUser.appointmentsEnabled ?? true,
+          competitor_report_enabled: safeUser.competitorReportEnabled ?? false,
           permissions,
           created_at: safeUser.createdAt,
         };

@@ -11,8 +11,16 @@ dotenv.config({ path: path.resolve(__dirname, '../.env.local') });
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
 const prisma = new PrismaClient();
+const { getAutoEmailState } = await import('../src/lib/emailControl.js');
 
 async function runDailySnapshotAutomation() {
+  const emailState = await getAutoEmailState();
+  if (!emailState.enabled) {
+    console.log(`⏸️  [Automation] Automated emails are globally paused (${emailState.reason || 'paused by admin'}). Exiting without sending emails.`);
+    await prisma.$disconnect();
+    process.exit(0);
+  }
+
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) {
     console.error('[Automation] Missing RESEND_API_KEY. Aborting.');
@@ -35,9 +43,11 @@ async function runDailySnapshotAutomation() {
 
   // 2. Fetch users and pending users to resolve subscribers
   const users = await prisma.user.findMany({
+    where: { competitorReportEnabled: true },
     select: { email: true, storeIds: true, dealerGroupIds: true },
   });
   const pendingUsers = await prisma.pendingUser.findMany({
+    where: { competitorReportEnabled: true },
     select: { email: true, storeIds: true, dealerGroupIds: true },
   });
 
@@ -141,3 +151,4 @@ async function runDailySnapshotAutomation() {
 runDailySnapshotAutomation()
   .catch(console.error)
   .finally(() => prisma.$disconnect());
+
